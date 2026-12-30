@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+**Compatibility**
+- Pure Metal no longer requires an M-series GPU: it starts on any ARM64 Mac whose GPU runs Metal 3 shaders, such as a Raspberry Pi 5 with Project Malum. Metal 4 still needs an M-series GPU.
+- The largest texture size now comes from the GPU instead of always being 16384.
+- Fixed a "has no GPU memory" crash while loading large modpacks on a Raspberry Pi 5: small textures now share GPU allocations, which its driver has a fixed number of.
+- Animated textures cost far less on a Raspberry Pi 5: they are drawn in a small texture and copied to the atlas, instead of making its driver load and store the whole atlas several times per update.
+
+**Settings**
+- Added Texture Animations (on by default): turn it off to hold water, lava, fire and other animated textures on their current frame, which saves CPU and GPU time.
+
 ## 1.4.2
 
 **Shaders**

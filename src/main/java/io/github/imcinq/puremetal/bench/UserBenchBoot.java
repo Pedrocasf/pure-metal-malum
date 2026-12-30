@@ -35,5 +35,6 @@ public final class UserBenchBoot {
         System.setProperty("puremetal.metal4", "false");
         System.setProperty("puremetal.hdrHighlights", "false");
         System.setProperty("puremetal.batterySaver", "false");
+        System.setProperty("puremetal.textureAnimations", "true");
     }
 }

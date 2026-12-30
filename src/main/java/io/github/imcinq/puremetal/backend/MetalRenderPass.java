@@ -81,6 +81,9 @@ final class MetalRenderPass implements RenderPassBackend {
     private int pushLength = -1;
     private final @Nullable List<String> groupLabels;
     private boolean inSegment;
+    /** Set while this pass has not opened an encoder on its atlas: nothing is open yet, or the sprite scratch is ({@link #spritesOpen}). */
+    private @Nullable SpriteScratch sprites;
+    private boolean spritesOpen;
     private float probeRegionX,probeRegionY,probeRegionZ;
     private boolean probeRegionKnown;
     private static boolean probeStateLogged;
@@ -99,9 +102,11 @@ final class MetalRenderPass implements RenderPassBackend {
 
     MetalRenderPass(
         final MetalCommandEncoder encoder, final com.mojang.renderpearl.api.commands.RenderPassDescriptor descriptor, final boolean[] startedAttachments,
-        final MetalCommandEncoder.Subpass first, final @Nullable SegmentTargets segmentTargets
+        final MetalCommandEncoder.Subpass first, final @Nullable SegmentTargets segmentTargets,
+        final @Nullable SpriteScratch sprites
     ) {
         this.segmentTargets = segmentTargets;
+        this.sprites = sprites;
         this.vertexBuffers = new MetalBuffer[MAX_VERTEX_SLOTS];
         this.vertexOffsets = new long[MAX_VERTEX_SLOTS];
         this.groupLabels = !encoder.device().debugLabels() ? null : new ArrayList<>();
@@ -192,6 +197,7 @@ final class MetalRenderPass implements RenderPassBackend {
     }
 
     void end() {
+        this.flushSprites();
         this.closed = true;
         while (this.debugGroups > 0) {
             this.popDebugGroup();
@@ -355,6 +361,7 @@ final class MetalRenderPass implements RenderPassBackend {
         if (this.closed || this.inSegment) {
             return false;
         }
+        this.openTarget();
         try {
             return work.test(this.device);
         } finally {
@@ -424,6 +431,13 @@ final class MetalRenderPass implements RenderPassBackend {
     public void setPipeline(final BackendRenderPipeline pipeline) {
         if (!(pipeline instanceof MetalPipeline metalPipeline)) {
             throw new IllegalArgumentException("Pipeline must be a Pure Metal pipeline");
+        }
+        if (this.sprites != null) {
+            if (!SpriteScratch.isSpritePipeline(metalPipeline.name())) {
+                this.openTarget();
+            } else if (!this.spritesOpen) {
+                this.openSprites();
+            }
         }
         this.applyPipeline(metalPipeline, false);
     }
@@ -508,6 +522,7 @@ final class MetalRenderPass implements RenderPassBackend {
     @Override
     public void pushConstants(final ByteBuffer value) {
         if (this.pipeline != null) {
+            this.openTarget();
             if (io.github.imcinq.puremetal.perf.TerrainProbeScope.ENABLED && value.remaining()>=12) {
                 var copy=value.duplicate().order(java.nio.ByteOrder.nativeOrder());int start=copy.position();
                 this.probeRegionX=copy.getFloat(start);this.probeRegionY=copy.getFloat(start+4);this.probeRegionZ=copy.getFloat(start+8);
@@ -529,6 +544,7 @@ final class MetalRenderPass implements RenderPassBackend {
 
     @Override
     public void enableScissor(final int x, final int y, final int width, final int height) {
+        this.openTarget();
         // Metal requires the scissor to stay inside the attachment.
         int x0 = Math.clamp(x, 0, this.width);
         int y0 = Math.clamp(y, 0, this.height);
@@ -554,6 +570,7 @@ final class MetalRenderPass implements RenderPassBackend {
         if (this.closed) {
             throw new IllegalStateException("Cannot setViewport on a closed render pass");
         }
+        this.openTarget();
         MetalNative.passSetViewport(this.device, x, y, width, height);
         if (width > 0 && height > 0) {
             // The native call ignores an empty viewport, so it is not part of the state to replay either.
@@ -568,6 +585,7 @@ final class MetalRenderPass implements RenderPassBackend {
     @Override
     public void setVertexBuffer(final int slot, final @Nullable GpuBufferSlice vertexBuffer) {
         if (vertexBuffer != null) {
+            this.openTarget();
             MetalBuffer buffer = ((MetalBuffer)vertexBuffer.buffer()).use();
             MetalNative.passSetVertexBuffer(this.device, slot, buffer.handle(), vertexBuffer.offset());
             if (slot >= 0 && slot < MAX_VERTEX_SLOTS) {
@@ -579,13 +597,91 @@ final class MetalRenderPass implements RenderPassBackend {
 
     @Override
     public void setIndexBuffer(final GpuBuffer indexBuffer, final IndexType indexType) {
+        this.openTarget();
         this.indexBuffer = ((MetalBuffer)indexBuffer).use();
         this.indexType = indexType;
         MetalNative.passSetIndexBuffer(this.device, this.indexBuffer.handle(), indexType == IndexType.INT ? 1 : 0);
     }
 
+    /** Opens the encoder on the sprite scratch, or on the atlas when that fails. */
+    private void openSprites() {
+        SpriteScratch scratch = this.sprites;
+        MetalTexture atlas = (MetalTexture)this.colorTexture;
+        long target = scratch == null || atlas == null ? 0L : scratch.texture(MetalConst.format(atlas.getFormat()));
+        if (target != 0L) {
+            try (MemoryStack stack = MemoryStack.stackPush()) {
+                // 2: every pixel that is copied out is drawn first, so nothing has to be loaded.
+                this.spritesOpen = MetalNative.passBegin(
+                    this.device, 1, MemoryUtil.memAddress(stack.longs(target)), MemoryUtil.memAddress(stack.ints(2)), MemoryUtil.memAddress(stack.callocFloat(4)),
+                    0L, 0, 0.0, SpriteScratch.SIZE, SpriteScratch.SIZE, 0, 0, SpriteScratch.SIZE, SpriteScratch.SIZE, 0L
+                ) != 0;
+            }
+        }
+        if (!this.spritesOpen) {
+            this.openTarget();
+        }
+    }
+
+    /** Ends the scratch encoder, if it is the open one, and copies its sprites to the atlas. */
+    private void flushSprites() {
+        if (this.spritesOpen) {
+            this.spritesOpen = false;
+            MetalNative.passEnd(this.device);
+            MetalTextureView atlas = this.atlas();
+            atlas.metalTexture().beforeWrite(false);
+            this.sprites.copyTo(atlas.handle());
+        }
+    }
+
+    private MetalTextureView atlas() {
+        return (MetalTextureView)this.descriptor.attachments().get(0).textureView();
+    }
+
+    /** Leaves the sprite scratch for good and opens this pass's own encoder, before anything that is not an animated sprite. */
+    private void openTarget() {
+        if (this.sprites != null) {
+            this.flushSprites();
+            this.sprites = null;
+            this.applySubpass(this.encoder.beginSubpass(this.descriptor, 0, this.startedAttachments));
+            this.replayState();
+        }
+    }
+
+    /** Draws one animated sprite into the scratch. False when it has to be drawn into the atlas itself. */
+    private boolean drawSprite(final int vertexCount, final int instanceCount, final int firstVertex, final int firstInstance) {
+        SpriteScratch scratch = this.sprites;
+        long block = this.pipeline == null || instanceCount != 1 ? 0L : this.probeUniform("SpriteAnimationInfo", 128);
+        int[] rect = block == 0L ? null : SpriteScratch.rect(block, this.width, this.height);
+        if (rect == null || !scratch.cells().fits(rect[2], rect[3])) {
+            return false;
+        }
+        if (!scratch.cells().add(rect)) {
+            this.flushSprites();
+            this.openSprites();
+            if (!this.spritesOpen) {
+                return false;
+            }
+            this.replayState();
+            scratch.cells().add(rect);
+        }
+        int x = scratch.cells().lastX();
+        int y = scratch.cells().lastY();
+        // The atlas's own viewport, moved so that the sprite lands in its cell.
+        MetalNative.passSetViewport(this.device, x - rect[0], y - rect[1], this.width, this.height);
+        MetalNative.passSetScissor(this.device, x, y, rect[2], rect[3]);
+        if (this.bindDraw()) {
+            MetalNative.passDraw(this.device, this.primitive(), vertexCount, instanceCount, firstVertex, firstInstance);
+        }
+        return true;
+    }
+
     /** Flushes pending uniform bindings. Returns false if this draw must be skipped. */
     private boolean prepareDraw() {
+        this.openTarget();
+        return this.bindDraw();
+    }
+
+    private boolean bindDraw() {
         MetalPipeline p = this.pipeline;
         if (p == null) {
             Debug.skippedDraws++;
@@ -799,6 +895,9 @@ final class MetalRenderPass implements RenderPassBackend {
 
     @Override
     public void draw(final int vertexCount, final int instanceCount, final int firstVertex, final int firstInstance) {
+        if (this.spritesOpen && this.drawSprite(vertexCount, instanceCount, firstVertex, firstInstance)) {
+            return;
+        }
         if (!this.prepareDraw()) {
             return;
         }
@@ -883,6 +982,7 @@ final class MetalRenderPass implements RenderPassBackend {
         if (this.closed) {
             throw new IllegalStateException("Cannot writeTimestamp on a closed render pass");
         }
+        this.openTarget();
         if (pool instanceof MetalQueryPool metalPool) {
             if (metalPool.device() != this.encoder.device()) {
                 throw new IllegalArgumentException("Query pool does not belong to this Metal device");

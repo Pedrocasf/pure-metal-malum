@@ -12,7 +12,7 @@ Pure Metal is a client-side mod that makes Minecraft Java run on Apple's Metal i
 
 | Requirement | Version |
 | --- | --- |
-| Mac | Apple Silicon (tested on M2 and M5) |
+| Mac | Any ARM64 Mac whose GPU runs Metal 3 (tested on M2 and M5; Raspberry Pi 5 with Project Malum is experimental) |
 | macOS | 14 or newer. Fast Terrain needs 15, the optional Metal 4 mode needs 26 |
 | Minecraft | 26.4 or 26.4.1. For 26.3, use [Pure Metal 1.1.1](https://github.com/imCinq/pure-metal/releases/tag/v1.1.1) |
 | Mod loader | Fabric, or NeoForge 26.4.0.2-beta or newer |
@@ -94,6 +94,7 @@ Off by default. Draws the 3D world at fewer pixels and scales it up. Menus, chat
 ### Optional
 
 - **HDR Highlights:** makes the sun, lava and glowing blocks brighter on HDR displays. Menus and the HUD stay at normal brightness. Does nothing while Battery Saver is on.
+- **Texture Animations:** on by default. Turn off to stop water, lava, fire and other animated textures from moving, which saves CPU and GPU time.
 - **Battery Saver:** caps FPS at 60, dropping to 30 when your Mac runs hot. A lower Max FPS you set is kept.
 - **Faster World Generation** (singleplayer): caps FPS while nearby chunks are still loading, so they build faster.
 - **Smooth Frame Pacing** (needs VSync): shows frames at an even pace.

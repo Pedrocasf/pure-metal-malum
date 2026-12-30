@@ -25,6 +25,13 @@ Pure Metal is a third backend modelled on the vanilla Vulkan one:
   Metal enums are mapped by name in C, never by hard-coded numbers in Java.
 - **Memory:** Apple Silicon has unified memory, so every buffer is `MTLStorageModeShared`. Transient allocations
   use Mojang's `TransientBlockAllocator`, rotated per submit with 2 submits in flight (same as Vulkan).
+- **Small textures:** a driver outside the Metal 3 family can have a fixed number of GPU allocations (Project Malum's for the
+  Raspberry Pi 5), and Minecraft makes one texture per sprite while it fills its atlases. There, sampled textures up to 64 x 64
+  are slices of shared array textures. `PUREMETAL_PACK_TEXTURES=0|1` overrides it; Metal 4 encoding never uses it.
+- **Animated sprites:** Minecraft draws each one straight into the atlas from its own textures. A driver that limits the buffers
+  in one GPU job splits that pass, and every part loads and stores the whole atlas. On the same drivers as above, the sprites
+  are drawn into a 512 x 512 target and copied to the atlas (`SpriteScratch`). Only atlas passes whose first pipeline is
+  `animate_sprite*` do this, and any other draw returns the pass to the atlas. `PUREMETAL_SPRITE_SCRATCH=0|1` overrides it.
 - **Ordering:** all copies/clears are encoded into the command buffer in call order (blit encoders), so a write
   issued between two draws is seen only by the later draw, matching Vulkan semantics.
 
@@ -53,7 +60,7 @@ Pure Metal is a third backend modelled on the vanilla Vulkan one:
 | 3-component texture formats (RGB8, RGB16, RGB32) | – | No Metal pixel format; reported clearly if a mod asks for one. Vertex formats are fine. |
 | Timestamp queries / F3 profiler | Metallum F3+1 crash | `MetalQueryPool` and GPU timestamp calibration report frame-level GPU timing on Metal 3 and Metal 4. |
 | Device loss / GPU error | – | Command buffer errors are captured and surfaced as `GpuDeviceLossException`, not a JVM crash. |
-| Intel Macs / old macOS | – | Requires Apple Silicon (Apple7+ GPU family) and macOS 14; otherwise Pure Metal stays off. |
+| Intel Macs / old macOS | – | Requires an ARM64 Mac on macOS 14 whose GPU reports the Metal 3 family or builds MSL 3.0 render and compute pipelines; otherwise Pure Metal stays off. |
 
 ## Privacy and safety
 
