@@ -28,6 +28,10 @@ Pure Metal is a third backend modelled on the vanilla Vulkan one:
 - **Small textures:** a driver outside the Metal 3 family can have a fixed number of GPU allocations (Project Malum's for the
   Raspberry Pi 5), and Minecraft makes one texture per sprite while it fills its atlases. There, sampled textures up to 64 x 64
   are slices of shared array textures. `PUREMETAL_PACK_TEXTURES=0|1` overrides it; Metal 4 encoding never uses it.
+- **Animated sprites:** Minecraft draws each one straight into the atlas from its own textures. A driver that limits the buffers
+  in one GPU job splits that pass, and every part loads and stores the whole atlas. On the same drivers as above, the sprites
+  are drawn into a 512 x 512 target and copied to the atlas (`SpriteScratch`). Only atlas passes whose first pipeline is
+  `animate_sprite*` do this, and any other draw returns the pass to the atlas. `PUREMETAL_SPRITE_SCRATCH=0|1` overrides it.
 - **Ordering:** all copies/clears are encoded into the command buffer in call order (blit encoders), so a write
   issued between two draws is seen only by the later draw, matching Vulkan semantics.
 

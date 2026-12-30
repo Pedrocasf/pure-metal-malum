@@ -44,6 +44,7 @@ final class MetalCommandEncoder implements CommandEncoderBackend {
 
     private final MetalDevice device;
     private final MetalTransientMemory transientMemory;
+    private final @Nullable SpriteScratch spriteScratch;
     private final ArrayDeque<Deferred> deferred = new ArrayDeque<>();
     private long currentSubmitIndex = 1L;
     private @Nullable MetalRenderPass currentRenderPass;
@@ -55,6 +56,8 @@ final class MetalCommandEncoder implements CommandEncoderBackend {
         // Pooled buffers closed while recording submit 1 must wait for it, so the tag starts at this encoder's index.
         MetalBuffer.recordingSubmit = this.currentSubmitIndex;
         this.transientMemory = new MetalTransientMemory(device, this);
+        // With debug labels on, a capture should show the passes Minecraft opened.
+        this.spriteScratch = MetalNative.deviceSpriteScratch(device.handle()) != 0 && !device.debugLabels() ? new SpriteScratch(device) : null;
     }
 
     long handle() {
@@ -126,6 +129,9 @@ final class MetalCommandEncoder implements CommandEncoderBackend {
             this.runCompleted(last);
         } finally {
             this.transientMemory.destroy();
+            if (this.spriteScratch != null) {
+                this.spriteScratch.close();
+            }
         }
     }
 
@@ -253,6 +259,14 @@ final class MetalCommandEncoder implements CommandEncoderBackend {
         // 26.4: one descriptor holds every attachment of its layout; each subpass names the ones it draws to. A pass with more than
         // one subpass (vanilla OIT) cannot be split by the Shaders segments, which assume one color and one depth attachment.
         boolean[] started = new boolean[descriptor.attachments().size()];
+        SpriteScratch sprites = this.spriteScratchFor(descriptor);
+        if (sprites != null) {
+            MetalTextureView atlas = (MetalTextureView)descriptor.attachments().get(0).textureView();
+            Subpass unopened = new Subpass(1, atlas, null, atlas.getWidth(0), atlas.getHeight(0), -1, false, null);
+            this.currentRenderPass = new MetalRenderPass(this, descriptor, started, unopened, null, sprites);
+            Debug.passes++;
+            return this.currentRenderPass;
+        }
         Subpass first = this.beginSubpass(descriptor, 0, started);
         MetalRenderPass.SegmentTargets segmentTargets = null;
         if (io.github.imcinq.puremetal.visual.ShaderPasses.enabled() && descriptor.layout().subpasses().size() == 1) {
@@ -260,9 +274,30 @@ final class MetalCommandEncoder implements CommandEncoderBackend {
                 first.colorCount(), first.colorCount() == 1 ? first.color0() : null, first.depth(), descriptor.renderArea(), first.width(), first.height(), first.label()
             );
         }
-        this.currentRenderPass = new MetalRenderPass(this, descriptor, started, first, segmentTargets);
+        this.currentRenderPass = new MetalRenderPass(this, descriptor, started, first, segmentTargets, null);
         Debug.passes++;
         return this.currentRenderPass;
+    }
+
+    /**
+     * The scratch for a pass that may only animate an atlas's sprites: one full-size color target that is loaded, and nothing else.
+     * Such a pass opens its encoder at its first pipeline, when it is known what it draws.
+     */
+    private @Nullable SpriteScratch spriteScratchFor(final RenderPassDescriptor descriptor) {
+        if (this.spriteScratch == null || descriptor.layout().subpasses().size() != 1 || descriptor.attachments().size() != 1) {
+            return null;
+        }
+        com.mojang.renderpearl.api.pipeline.RenderPassLayout.Subpass subpass = descriptor.layout().subpass(0);
+        RenderPassDescriptor.Attachment attachment = descriptor.attachments().get(0);
+        if (subpass.colorAttachments().size() != 1 || attachmentIndex(subpass.colorAttachments().getByte(0), 1) != 0
+            || attachmentIndex(subpass.depthStencilAttachment(), 1) >= 0 || attachment == null || attachment.clearValue() != null || !attachment.load()) {
+            return null;
+        }
+        MetalTextureView view = (MetalTextureView)attachment.textureView();
+        RenderPass.RenderArea area = descriptor.renderArea();
+        boolean whole = area.x() == 0 && area.y() == 0 && area.width() == view.getWidth(0) && area.height() == view.getHeight(0);
+        // TextureAtlas.uploadAnimationFrames names its pass "Animate <atlas>". Textures only have a name while debugging is on.
+        return whole && descriptor.label().get().startsWith("Animate ") ? this.spriteScratch : null;
     }
 
     /** What one opened subpass encoder draws to. */

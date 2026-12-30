@@ -601,6 +601,7 @@ typedef struct PMDevice {
     void *passDepth, *parkedDepth;
     bool passDepthless;      // current logical pass asked for depth=NULL, merged into a parked D32 encoder
     bool packTextures;       // small sampled textures share array textures (texture_pack_slice); PUREMETAL_PACK_TEXTURES=0|1 overrides
+    bool spriteScratch;      // animated sprites go through a small target (SpriteScratch.java); PUREMETAL_SPRITE_SCRATCH=0|1 overrides
     pthread_mutex_t packLock;
     PMTexturePack packs[PM_TEXTURE_PACKS];
     uint64_t packClock;
@@ -3689,6 +3690,8 @@ PM_EXPORT PMDevice *pm_device_create(int debugLabels, int metal4) {
         // Only for drivers outside the Metal 3 family: Apple's have no such limit. Metal 4 tracks hazards per root texture, so not there.
         const char *pack = getenv("PUREMETAL_PACK_TEXTURES");
         d->packTextures = !d->m4 && (pack ? strcmp(pack, "0") != 0 : ![device supportsFamily:MTLGPUFamilyMetal3]);
+        const char *sprites = getenv("PUREMETAL_SPRITE_SCRATCH");
+        d->spriteScratch = !d->m4 && (sprites ? strcmp(sprites, "0") != 0 : ![device supportsFamily:MTLGPUFamilyMetal3]);
         return d;
     }
 }
@@ -3750,6 +3753,7 @@ PM_EXPORT void pm_device_name(PMDevice *d, char *out, int cap) {
     }
 }
 PM_EXPORT uint64_t pm_device_max_buffer_length(PMDevice *d) { return DEV_MTL(d).maxBufferLength; }
+PM_EXPORT int pm_device_sprite_scratch(PMDevice *d) { return d->spriteScratch; }
 // The largest 2D texture side. Every GPU that reports the Metal 3 family takes 16384. Metal has no query for it, so any other
 // driver is asked by allocating one-pixel-high textures (the Raspberry Pi 5's VideoCore VII stops at 7680).
 PM_EXPORT int pm_device_max_texture_size(PMDevice *d) {

@@ -35,7 +35,7 @@ public final class MetalNative {
     private static MethodHandle H_formatCount, H_pixelFormatSupported;
     private static volatile MethodHandle H_powerState, H_perfCoreCount, H_setThreadQos;
     private static volatile int cachedPerfCores = -1;
-    private static MethodHandle H_deviceCheck, H_deviceCreate, H_deviceName, H_deviceMaxBufferLength, H_deviceMaxTextureSize, H_deviceWorkingSet;
+    private static MethodHandle H_deviceCheck, H_deviceCreate, H_deviceName, H_deviceMaxBufferLength, H_deviceMaxTextureSize, H_deviceSpriteScratch, H_deviceWorkingSet;
     private static MethodHandle H_deviceLastError, H_deviceFailed, H_deviceDestroy, H_release, H_setLabel;
     private static MethodHandle H_traceEnable, H_traceMark, H_traceRead, H_encEnable, H_encTake;
     private static MethodHandle H_takeGpuNs, H_takeGpuFrames, H_takeStat, H_takeUploadGpuNs, H_takeUploadGpuCommands;
@@ -114,6 +114,7 @@ public final class MetalNative {
         H_deviceName = fn("pm_device_name", false, null, L, L, I);
         H_deviceMaxBufferLength = fn("pm_device_max_buffer_length", true, L, L);
         H_deviceMaxTextureSize = fn("pm_device_max_texture_size", false, I, L);
+        H_deviceSpriteScratch = fn("pm_device_sprite_scratch", false, I, L);
         H_deviceWorkingSet = fn("pm_device_working_set", true, L, L);
         H_deviceLastError = fn("pm_device_last_error", false, null, L, L, I);
         H_deviceFailed = fn("pm_device_failed", true, I, L);
@@ -376,6 +377,14 @@ public final class MetalNative {
     static int deviceMaxTextureSize(final long a0) {
         try {
             return (int) H_deviceMaxTextureSize.invokeExact(a0);
+        } catch (Throwable t) {
+            throw rethrow(t);
+        }
+    }
+
+    static int deviceSpriteScratch(final long a0) {
+        try {
+            return (int) H_deviceSpriteScratch.invokeExact(a0);
         } catch (Throwable t) {
             throw rethrow(t);
         }
