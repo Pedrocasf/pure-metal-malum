@@ -94,6 +94,7 @@ Off by default. Draws the 3D world at fewer pixels and scales it up. Menus, chat
 ### Optional
 
 - **HDR Highlights:** makes the sun, lava and glowing blocks brighter on HDR displays. Menus and the HUD stay at normal brightness. Does nothing while Battery Saver is on.
+- **Texture Animations:** on by default. Turn off to stop water, lava, fire and other animated textures from moving, which saves CPU and GPU time.
 - **Battery Saver:** caps FPS at 60, dropping to 30 when your Mac runs hot. A lower Max FPS you set is kept.
 - **Faster World Generation** (singleplayer): caps FPS while nearby chunks are still loading, so they build faster.
 - **Smooth Frame Pacing** (needs VSync): shows frames at an even pace.

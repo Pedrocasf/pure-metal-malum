@@ -78,6 +78,8 @@
   "puremetal.options.terrainLodRatio.tooltip": "描画距離のうち、最大の詳細度で描画する割合です。低くするほど多くの地形が簡略化されます。",
   "puremetal.options.generationFpsCap": "ワールド生成の高速化",
   "puremetal.options.generationFpsCap.tooltip": "シングルプレイで新しい地形をより速く読み込みます。\n\nゲームはフレームの描画とチャンクの構築を同じ CPU で行います。近くのチャンクがまだ読み込まれていない間は FPS をリフレッシュレートの 2 倍に制限し、空いた CPU 時間をチャンクの構築に回します。\n\n読み込みが終わると通常の FPS に戻ります。",
+  "puremetal.options.textureAnimations": "テクスチャアニメーション",
+  "puremetal.options.textureAnimations.tooltip": "オフにすると、水、溶岩、炎、ポータルなどのアニメーションするテクスチャが現在のコマで止まります。\n\nCPU と GPU の負荷が減ります。アニメーションするテクスチャを多く追加する MOD パックで特に効果があります。",
   "puremetal.options.batterySaver": "バッテリーセーバー",
   "puremetal.options.batterySaver.tooltip": "FPS を 60 に制限して、バッテリーを節約し Mac の発熱を抑えます。Mac が熱くなった場合は、冷えるまで 30 FPS に下げます。\n\nこれより低い最大フレームレートを設定している場合はそちらが使われます。レンダースケールは変更されません。",
   "puremetal.options.colorSpace": "色空間",

@@ -95,6 +95,7 @@ public final class PureMetalOptionsScreen extends OptionsSubScreen {
         this.list.addSmall(this.colorOption);
         this.refreshShaderControls();
         this.list.addHeader(Lang.text("puremetal.options.section.misc"));
+        this.list.addSmall(io.github.imcinq.puremetal.perf.TextureAnimationsOptions.vanilla());
         this.list.addSmall(GenerationCapOptions.vanilla(), io.github.imcinq.puremetal.perf.BatterySaverOptions.vanilla());
         var hdr = io.github.imcinq.puremetal.perf.HdrHighlightsOptions.vanilla();
         this.list.addSmall(hdr, io.github.imcinq.puremetal.perf.FramePacingOptions.vanilla());

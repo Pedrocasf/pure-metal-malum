@@ -8,6 +8,9 @@
 - Fixed a "has no GPU memory" crash while loading large modpacks on a Raspberry Pi 5: small textures now share GPU allocations, which its driver has a fixed number of.
 - Animated textures cost far less on a Raspberry Pi 5: they are drawn in a small texture and copied to the atlas, instead of making its driver load and store the whole atlas several times per update.
 
+**Settings**
+- Added Texture Animations (on by default): turn it off to hold water, lava, fire and other animated textures on their current frame, which saves CPU and GPU time.
+
 ## 1.4.2
 
 **Shaders**
